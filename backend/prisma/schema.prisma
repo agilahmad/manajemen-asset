@@ -1,0 +1,350 @@
+generator client {
+  provider = "prisma-client-js"
+  engineType = "binary"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum asset_status {
+  aktif
+  maintenance
+  rusak
+  dihapus
+}
+
+enum user_status {
+  active
+  inactive
+  suspended
+}
+
+enum maintenance_status {
+  scheduled
+  in_progress
+  completed
+  cancelled
+  overdue
+}
+
+model User {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  username      String   @unique
+  email         String   @unique
+  password      String
+  status        user_status @default(active)
+  nip           String
+  namaLengkap   String   @map("nama_lengkap")
+  jabatan       String?
+  unitKerjaId   String?  @map("unit_kerja_id") @db.Uuid
+  lastLogin     DateTime? @map("last_login")
+  createdAt     DateTime @map("created_at") @default(now())
+  updatedAt     DateTime @map("updated_at") @default(now())
+  
+  unitKerja     UnitKerja? @relation(fields: [unitKerjaId], references: [id])
+  roles         UserRole[]
+  activityLogs  UserActivityLog[]
+
+  @@map("users")
+}
+
+model Role {
+  id    String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name  String @unique
+  createdAt     DateTime @map("created_at") @default(now())
+  updatedAt     DateTime @map("updated_at") @updatedAt
+  users UserRole[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id       String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code     String @unique
+  resource String
+  action   String
+  createdAt     DateTime @map("created_at") @default(now())
+  updatedAt     DateTime @map("updated_at") @updatedAt
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model UserRole {
+  userId String @map("user_id") @db.Uuid
+  roleId String @map("role_id") @db.Uuid
+  createdAt     DateTime @map("created_at") @default(now())
+  updatedAt     DateTime @map("updated_at") @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+
+model RolePermission {
+  roleId       String @map("role_id") @db.Uuid
+  permissionId String @map("permission_id") @db.Uuid
+  createdAt     DateTime @map("created_at") @default(now())
+  updatedAt     DateTime @map("updated_at") @updatedAt
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserActivityLog {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  action      String
+  resource    String
+  resourceId  String?  @map("resource_id")
+  description String?  @db.Text
+  ipAddress   String?  @map("ip_address")
+  userAgent   String?  @map("user_agent") @db.Text
+  createdAt     DateTime @map("created_at") @default(now())
+  updatedAt     DateTime @map("updated_at") @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_activity_logs")
+}
+
+model UnitKerja {
+  id        String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kode      String  @unique
+  nama      String
+  parentId  String? @map("parent_id") @db.Uuid
+  isActive  Boolean @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  parent    UnitKerja? @relation("unit_kerja_parent", fields: [parentId], references: [id])
+  children  UnitKerja[] @relation("unit_kerja_parent")
+  users     User[]
+  responsibilities AssetResponsibility[]
+  mutationsFrom    AssetMutation[] @relation("mutation_dari_unit")
+  mutationsTo      AssetMutation[] @relation("mutation_ke_unit")
+
+  @@map("unit_kerja")
+}
+
+model AssetType {
+  id        String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kode      String @unique
+  nama      String
+  kategori  String
+  deskripsi String? @db.Text
+  isActive  Boolean @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  assets    Asset[]
+
+  @@map("asset_types")
+}
+
+model Location {
+  id        String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kode      String  @unique
+  nama      String
+  parentId  String? @map("parent_id") @db.Uuid
+  isActive  Boolean @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  parent    Location? @relation("lokasi_parent", fields: [parentId], references: [id])
+  children  Location[] @relation("lokasi_parent")
+  placements AssetPlacement[]
+
+  @@map("locations")
+}
+
+model JenisDokumen {
+  id        String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kode      String @unique
+  nama      String
+  isActive  Boolean @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  documents AssetDocument[]
+
+  @@map("jenis_dokumen")
+}
+
+model JenisMaintenance {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kode        String   @unique
+  nama        String
+  deskripsi   String?  @db.Text
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  assetMaintenances AssetMaintenance[]
+
+  @@map("jenis_maintenance")
+}
+
+model Asset {
+  id               String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kodeAset         String @unique @map("kode_aset")
+  namaAset         String @map("nama_aset")
+  nomorSeri        String? @map("nomor_seri")
+  assetTypeId      String @map("asset_type_id") @db.Uuid
+  status           asset_status
+  kondisi          String
+  tahunPerolehan   Int @map("tahun_perolehan")
+  nilaiPerolehan   Decimal @map("nilai_perolehan") @db.Decimal(15,2)
+  sumberAnggaran   String @map("sumber_anggaran")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  assetType        AssetType @relation(fields: [assetTypeId], references: [id])
+  spesifikasi      AssetSpecification?
+  penanggungJawab  AssetResponsibility[]
+  penempatan       AssetPlacement[]
+  lifecycle        AssetLifecycle[]
+  maintenance      AssetMaintenance[]
+  mutasi           AssetMutation[]
+  dokumen          AssetDocument[]
+
+  @@map("assets")
+}
+
+model AssetSpecification {
+  id        String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assetId   String @unique @map("asset_id") @db.Uuid
+  brand     String
+  model     String
+  catatan   String?
+  createdAt     DateTime @map("created_at") @default(now())
+  updatedAt     DateTime @map("updated_at") @updatedAt
+
+  asset     Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  details   AssetSpecDetail[]
+
+  @@map("asset_specifications")
+}
+
+model AssetSpecDetail {
+  id          String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  specId      String @map("spec_id") @db.Uuid
+  atribut     String
+  nilai       String
+  createdAt     DateTime @map("created_at") @default(now())
+  updatedAt     DateTime @map("updated_at") @updatedAt
+
+  spec        AssetSpecification @relation(fields: [specId], references: [id], onDelete: Cascade)
+
+  @@map("asset_spec_details")
+}
+
+model AssetResponsibility {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assetId       String   @map("asset_id") @db.Uuid
+  nip           String
+  nama          String
+  jabatan       String
+  unitKerjaId   String   @map("unit_kerja_id") @db.Uuid
+  tanggalMulai  DateTime @map("tanggal_mulai")
+  tanggalAkhir  DateTime? @map("tanggal_akhir")
+  createdAt     DateTime @map("created_at") @default(now())
+  updatedAt     DateTime @map("updated_at") @updatedAt
+
+  asset         Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  unitKerja     UnitKerja @relation(fields: [unitKerjaId], references: [id])
+
+  @@map("asset_responsibilities")
+}
+
+model AssetPlacement {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assetId     String   @map("asset_id") @db.Uuid
+  locationId  String   @map("location_id") @db.Uuid
+  sejak       DateTime
+  sampai      DateTime?
+  createdAt     DateTime @map("created_at") @default(now())
+  updatedAt     DateTime @map("updated_at") @updatedAt
+
+  asset       Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  location    Location @relation(fields: [locationId], references: [id])
+
+  @@map("asset_placements")
+}
+
+model AssetLifecycle {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assetId   String   @map("asset_id") @db.Uuid
+  tahap     String
+  tanggal   DateTime
+  catatan   String?
+  createdAt     DateTime @map("created_at") @default(now())
+  updatedAt     DateTime @map("updated_at") @updatedAt
+
+  asset     Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@map("asset_lifecycles")
+}
+
+model AssetMaintenance {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assetId             String   @map("asset_id") @db.Uuid
+  jenisMaintenanceId  String   @map("jenis_maintenance_id") @db.Uuid
+  status              maintenance_status @default(scheduled)
+  tanggalDijadwalkan  DateTime @map("tanggal_dijadwalkan")
+  tanggalPelaksanaan  DateTime? @map("tanggal_pelaksanaan")
+  tanggalSelesai      DateTime? @map("tanggal_selesai")
+  biaya               Decimal? @db.Decimal(15,2)
+  penyedia            String?
+  catatan             String? @db.Text
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  asset               Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  jenisMaintenance    JenisMaintenance @relation(fields: [jenisMaintenanceId], references: [id])
+
+  @@map("asset_maintenances")
+}
+
+
+model AssetMutation {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assetId       String   @map("asset_id") @db.Uuid
+  dariUnitId    String   @map("dari_unit_id") @db.Uuid
+  keUnitId      String   @map("ke_unit_id") @db.Uuid
+  tanggal       DateTime
+  nomorDokumen  String?  @map("nomor_dokumen")
+  catatan       String?
+  createdAt     DateTime @map("created_at") @default(now())
+  updatedAt     DateTime @map("updated_at") @updatedAt
+
+  asset         Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  dariUnit      UnitKerja @relation("mutation_dari_unit", fields: [dariUnitId], references: [id])
+  keUnit        UnitKerja @relation("mutation_ke_unit", fields: [keUnitId], references: [id])
+
+  @@map("asset_mutations")
+}
+
+model AssetDocument {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assetId         String   @map("asset_id") @db.Uuid
+  jenisDokumenId  String   @map("jenis_dokumen_id") @db.Uuid
+  nomorDokumen    String   @map("nomor_dokumen")
+  tanggal         DateTime
+  filePath        String   @map("file_path")
+  createdAt     DateTime @map("created_at") @default(now())
+  updatedAt     DateTime @map("updated_at") @updatedAt
+
+  asset           Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  jenisDokumen    JenisDokumen @relation(fields: [jenisDokumenId], references: [id])
+
+  @@map("asset_documents")
+}
